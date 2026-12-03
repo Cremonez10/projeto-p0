@@ -65,3 +65,16 @@ class TestClienteLLM(unittest.TestCase):
 
         post.assert_not_called()
         self.assertIn("LLM_API_KEY não foi configurada", resultado)
+
+    def test_registra_falha_de_conexao(self):
+        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}):
+            with patch(
+                "src.client.requests.post",
+                side_effect=requests.exceptions.ConnectionError,
+            ), patch("src.client._obter_logger") as obter_logger:
+                resultado = enviar_prompt_llm("Anotações fictícias da reunião.")
+
+        self.assertIn("Erro de Conexão", resultado)
+        registro = obter_logger.return_value.info
+        registro.assert_called_once()
+        self.assertIn("status=CONN_ERROR", registro.call_args.args[0])
