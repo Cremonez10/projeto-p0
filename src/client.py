@@ -1,9 +1,26 @@
 import os
-
+import logging
+from pathlib import Path
 import requests
+from time import perf_counter
 from dotenv import load_dotenv
 
 load_dotenv()
+
+def _obter_logger():
+    logger = logging.getLogger("projeto_p0.llm")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+    if not logger.handlers:
+        pasta_logs = Path(__file__).resolve().parent.parent / "logs"
+        pasta_logs.mkdir(exist_ok=True)
+
+        gravador = logging.FileHandler(pasta_logs / "app.log", encoding="utf-8")
+        gravador.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
+        logger.addHandler(gravador)
+
+    return logger
 
 
 def enviar_prompt_llm(prompt: str) -> str:
@@ -18,6 +35,12 @@ def enviar_prompt_llm(prompt: str) -> str:
     model = os.getenv("LLM_MODEL", "gemini-1.5-flash")
 
     if not api_key or api_key == "sua_chave_do_google_ai_studio_aqui":
+        _obter_logger().info(
+            "status=401_LOCAL modelo=%r tamanho_entrada=%d latencia_ms=%.1f",
+            model,
+            len(prompt),
+            0.0,
+        )
         return "Erro de Configuração: A chave LLM_API_KEY não foi configurada."
 
     endpoint = f"{base_url.rstrip('/')}/chat/completions"
@@ -46,7 +69,7 @@ def enviar_prompt_llm(prompt: str) -> str:
         # Limita a geração; não garante que a resposta fique completa.
         "max_tokens": 500
     }
-
+    inicio = perf_counter()
     try:
         # Define um timeout de 30 segundos para a requisição.
         response = requests.post(
@@ -54,6 +77,14 @@ def enviar_prompt_llm(prompt: str) -> str:
             json=payload,
             headers=headers,
             timeout=30
+        )
+        latencia_ms = (perf_counter() - inicio) * 1000
+        _obter_logger().info(
+         "status=%s modelo=%r tamanho_entrada=%d latencia_ms=%.1f",
+         response.status_code,
+         model,
+         len(prompt),
+         latencia_ms,
         )
 
         if response.status_code == 200:
@@ -90,10 +121,24 @@ def enviar_prompt_llm(prompt: str) -> str:
             )
 
     except requests.exceptions.Timeout:
-        return (
-            "Erro de Conexão: "
-            "A API do LLM demorou muito para responder (Timeout)."
+        latencia_ms = (perf_counter() - inicio) * 1000
+        _obter_logger().info(
+            "status=TIMEOUT modelo=%r tamanho_entrada=%d latencia_ms=%.1f",
+            model,
+            len(prompt),
+            latencia_ms,
         )
+        return "Erro de Conexão: A API do LLM demorou muito para responder (Timeout)."
+
+    except requests.exceptions.ConnectionError:
+        latencia_ms = (perf_counter() - inicio) * 1000
+        _obter_logger().info(
+            "status=CONN_ERROR modelo=%r tamanho_entrada=%d latencia_ms=%.1f",
+            model,
+            len(prompt),
+            latencia_ms,
+        )
+        return "Erro de Conexão: Não foi possível concluir a comunicação com o servidor."
 
     except requests.exceptions.RequestException:
         return (
