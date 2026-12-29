@@ -78,3 +78,58 @@ class TestClienteLLM(unittest.TestCase):
         registro = obter_logger.return_value.info
         registro.assert_called_once()
         self.assertIn("status=CONN_ERROR", registro.call_args.args[0])
+
+    def test_utiliza_limite_de_tokens_configurado(self):
+        resposta = Mock(status_code=200)
+        resposta.json.return_value = {
+            "choices": [{"message": {"content": "Ata de teste."}}]
+        }
+
+        configuracao = {
+            "LLM_API_KEY": "chave-ficticia",
+            "LLM_MAX_TOKENS": "800"
+        }
+
+        with patch.dict(os.environ, configuracao, clear=True):
+            with patch("src.client.requests.post", return_value=resposta) as post:
+                resultado = enviar_prompt_llm("Anotações de teste.")
+
+        post.assert_called_once()
+        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 800)
+        self.assertEqual(resultado, "Ata de teste.")
+
+    def test_rejeita_limites_de_tokens_invalidos(self):
+        valores_invalidos = ["abc", "-10", "0", ""]
+
+        for valor in valores_invalidos:
+            with self.subTest(valor=valor):
+                configuracao = {
+                    "LLM_API_KEY": "chave-ficticia",
+                    "LLM_MAX_TOKENS": valor
+                }
+
+                with patch.dict(os.environ, configuracao, clear=True):
+                    with patch("src.client.requests.post") as post:
+                        resultado = enviar_prompt_llm("Anotações de teste.")
+
+                post.assert_not_called()
+                self.assertIn("Erro de Configuração", resultado)
+                self.assertIn("LLM_MAX_TOKENS", resultado)
+
+    def test_utiliza_limite_padrao_quando_variavel_ausente(self):
+        resposta = Mock(status_code=200)
+        resposta.json.return_value = {
+            "choices": [{"message": {"content": "Ata de teste."}}]
+        }
+
+        configuracao = {
+            "LLM_API_KEY": "chave-ficticia"
+        }
+
+        with patch.dict(os.environ, configuracao, clear=True):
+            with patch("src.client.requests.post", return_value=resposta) as post:
+                resultado = enviar_prompt_llm("Anotações de teste.")
+
+        post.assert_called_once()
+        self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 500)
+        self.assertEqual(resultado, "Ata de teste.")
