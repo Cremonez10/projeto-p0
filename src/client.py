@@ -32,7 +32,14 @@ def enviar_prompt_llm(prompt: str) -> str:
         "https://generativelanguage.googleapis.com/v1beta/openai"
     )
     api_key = os.getenv("LLM_API_KEY")
-    model = os.getenv("LLM_MODEL", "gemini-1.5-flash")
+    model = os.getenv("LLM_MODEL", "gemini-3.1-flash-lite")
+    try:
+        max_tokens = int(os.getenv("LLM_MAX_TOKENS", "500"))
+    except ValueError:
+        return "Erro de Configuração: LLM_MAX_TOKENS deve ser um número inteiro."
+
+    if max_tokens <= 0:
+        return "Erro de Configuração: LLM_MAX_TOKENS deve ser maior que zero."
 
     if not api_key or api_key == "sua_chave_do_google_ai_studio_aqui":
         _obter_logger().info(
@@ -66,8 +73,8 @@ def enviar_prompt_llm(prompt: str) -> str:
                 "content": prompt
             }
         ],
-        # Limita a geração; não garante que a resposta fique completa.
-        "max_tokens": 500
+        # Utiliza o limite de tokens definido nas variáveis de ambiente.
+        "max_tokens": max_tokens
     }
     inicio = perf_counter()
     try:
