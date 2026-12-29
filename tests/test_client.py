@@ -133,3 +133,106 @@ class TestClienteLLM(unittest.TestCase):
         post.assert_called_once()
         self.assertEqual(post.call_args.kwargs["json"]["max_tokens"], 500)
         self.assertEqual(resultado, "Ata de teste.")
+
+    def test_informa_erro_quando_resposta_tem_estrutura_inesperada(self):
+        resposta = Mock(status_code=200)
+        resposta.json.return_value = {}
+
+        configuracao = {
+            "LLM_API_KEY": "chave-ficticia"
+        }
+
+        with patch.dict(os.environ, configuracao, clear=True):
+            with patch("src.client.requests.post", return_value=resposta) as post:
+                resultado = enviar_prompt_llm("Anotações de teste.")
+
+        post.assert_called_once()
+        self.assertIn("estrutura inesperada", resultado.lower())
+
+
+    def test_informa_erro_quando_api_retorna_json_invalido(self):
+        resposta = Mock(status_code=200)
+        resposta.json.side_effect = requests.exceptions.JSONDecodeError(
+            "JSON inválido", "<html>Erro interno</html>", 0
+        )
+
+        configuracao = {
+            "LLM_API_KEY": "chave-ficticia"
+        }
+
+        with patch.dict(os.environ, configuracao, clear=True):
+            with patch("src.client.requests.post", return_value=resposta) as post:
+                resultado = enviar_prompt_llm("Anotações de teste.")
+
+        post.assert_called_once()
+        self.assertIn("json inválido", resultado.lower())
+
+    def test_informa_erro_quando_conteudo_esta_vazio(self):
+        conteudos_vazios = ["", "   ", "\n", "\t"]
+
+        for conteudo in conteudos_vazios:
+            with self.subTest(conteudo=conteudo):
+                resposta = Mock(status_code=200)
+                resposta.json.return_value = {
+                    "choices": [{"message": {"content": conteudo}}]
+                }
+
+                configuracao = {
+                    "LLM_API_KEY": "chave-ficticia"
+                }
+
+                with patch.dict(os.environ, configuracao, clear=True):
+                    with patch("src.client.requests.post", return_value=resposta) as post:
+                        resultado = enviar_prompt_llm("Anotações de teste.")
+
+                post.assert_called_once()
+                self.assertIn("conteúdo vazio", resultado.lower())
+
+    def test_informa_erro_quando_conteudo_tem_tipo_incompativel(self):
+        conteudos_invalidos = [None, 12345, [], {}]
+
+        for conteudo in conteudos_invalidos:
+            with self.subTest(conteudo=conteudo):
+                resposta = Mock(status_code=200)
+                resposta.json.return_value = {
+                    "choices": [{"message": {"content": conteudo}}]
+                }
+
+                configuracao = {
+                    "LLM_API_KEY": "chave-ficticia"
+                }
+
+                with patch.dict(os.environ, configuracao, clear=True):
+                    with patch("src.client.requests.post", return_value=resposta) as post:
+                        resultado = enviar_prompt_llm("Anotações de teste.")
+
+                post.assert_called_once()
+                self.assertIsInstance(resultado, str)
+                self.assertIn("tipo incompatível", resultado.lower())
+
+    def test_avisa_quando_resposta_atinge_limite_de_tokens(self):
+        conteudo_parcial = "## Decisões\nManter a reunião semanal."
+
+        resposta = Mock(status_code=200)
+        resposta.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": conteudo_parcial
+                    },
+                    "finish_reason": "length"
+                }
+            ]
+        }
+
+        configuracao = {
+            "LLM_API_KEY": "chave-ficticia"
+        }
+
+        with patch.dict(os.environ, configuracao, clear=True):
+            with patch("src.client.requests.post", return_value=resposta) as post:
+                resultado = enviar_prompt_llm("Anotações de teste.")
+
+        post.assert_called_once()
+        self.assertIn("limite de tokens", resultado.lower())
+        self.assertIn(conteudo_parcial, resultado)

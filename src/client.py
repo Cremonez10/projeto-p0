@@ -94,8 +94,47 @@ def enviar_prompt_llm(prompt: str) -> str:
          latencia_ms,
         )
 
+
         if response.status_code == 200:
-            return response.json()["choices"][0]["message"]["content"]
+            try:
+                dados = response.json()
+            except requests.exceptions.JSONDecodeError:
+                return (
+                    "Erro de Resposta: "
+                    "A API retornou um JSON inválido."
+                )
+
+            try:
+                conteudo = dados["choices"][0]["message"]["content"]
+            except (KeyError, IndexError, TypeError):
+                return (
+                    "Erro de Resposta: "
+                    "A API retornou uma estrutura inesperada."
+                )
+
+            if not isinstance(conteudo, str):
+                return (
+                    "Erro de Resposta: "
+                    "A API retornou um conteúdo de tipo incompatível."
+                )
+
+            if not conteudo.strip():
+                return (
+                    "Erro de Resposta: "
+                    "A API retornou um conteúdo vazio."
+                )
+
+            # Verifica o motivo do encerramento da geração.
+            finish_reason = dados["choices"][0].get("finish_reason")
+
+            if finish_reason == "length":
+                return (
+                    "Aviso: O limite de tokens foi atingido. "
+                    "A resposta pode estar incompleta.\n\n"
+                    f"{conteudo}"
+                )
+
+            return conteudo
 
         elif response.status_code == 400:
             return (
