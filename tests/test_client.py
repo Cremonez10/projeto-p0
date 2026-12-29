@@ -20,7 +20,7 @@ class TestClienteLLM(unittest.TestCase):
             "choices": [{"message": {"content": ata_esperada}}]
         }
 
-        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}):
+        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}, clear=True):
             with patch("src.client.requests.post", return_value=resposta) as post:
                 resultado = enviar_prompt_llm("Anotações fictícias da reunião.")
 
@@ -28,7 +28,7 @@ class TestClienteLLM(unittest.TestCase):
         self.assertEqual(resultado, ata_esperada)
 
     def test_informa_erro_quando_api_excede_tempo_limite(self):
-        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}):
+        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}, clear=True):
             with patch(
                 "src.client.requests.post",
                 side_effect=requests.exceptions.Timeout,
@@ -41,7 +41,7 @@ class TestClienteLLM(unittest.TestCase):
     def test_informa_erro_quando_api_retorna_401(self):
         resposta = Mock(status_code=401)
 
-        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}):
+        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}, clear=True):
             with patch("src.client.requests.post", return_value=resposta) as post:
                 resultado = enviar_prompt_llm("Anotações fictícias da reunião.")
 
@@ -51,7 +51,7 @@ class TestClienteLLM(unittest.TestCase):
     def test_informa_limite_quando_api_retorna_429(self):
         resposta = Mock(status_code=429)
 
-        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}):
+        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}, clear=True):
             with patch("src.client.requests.post", return_value=resposta) as post:
                 resultado = enviar_prompt_llm("Anotações fictícias da reunião.")
 
@@ -59,7 +59,7 @@ class TestClienteLLM(unittest.TestCase):
         self.assertIn("Limite (429)", resultado)
 
     def test_avisa_quando_chave_nao_esta_configurada(self):
-        with patch.dict(os.environ, {"LLM_API_KEY": ""}):
+        with patch.dict(os.environ, {"LLM_API_KEY": ""}, clear=True):
             with patch("src.client.requests.post") as post:
                 resultado = enviar_prompt_llm("Anotações fictícias da reunião.")
 
@@ -67,7 +67,7 @@ class TestClienteLLM(unittest.TestCase):
         self.assertIn("LLM_API_KEY não foi configurada", resultado)
 
     def test_registra_falha_de_conexao(self):
-        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}):
+        with patch.dict(os.environ, {"LLM_API_KEY": "chave-ficticia"}, clear=True):
             with patch(
                 "src.client.requests.post",
                 side_effect=requests.exceptions.ConnectionError,
